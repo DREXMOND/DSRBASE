@@ -164,6 +164,28 @@ function apiKeyMiddleware(req, res, next) {
 
 app.use(apiKeyMiddleware)
 
+const INTERNAL_SECRET =
+  process.env.INTERNAL_SECRET ||
+  "DEXA_INTERNAL_SECRET_9384"
+
+app.use((req,res,next)=>{
+
+  const internalSecret =
+    req.headers["x-internal-secret"]
+
+  if(
+    internalSecret !== INTERNAL_SECRET
+  ){
+    return res.status(403).json({
+      success: false,
+      message:
+        "FORBIDDEN - SECURED BY DEXA - XD SYSTEM"
+    })
+  }
+
+  next()
+})
+
 /* ================= RATE LIMIT (ANTI-SPAM) ================= */
 
 const requests = new Map()
@@ -247,7 +269,7 @@ function validateInput(value) {
 app.get("/", async (req, res) => {
   res.json({
     success: true,
-    name: "DEXA API",
+    name: "DEXA - XD SYSTEM",
     status: "ONLINE",
     secured: true,
     cache: true
