@@ -132,7 +132,7 @@ function apiKeyMiddleware(req, res, next) {
     // 1. STRICT WEBSITE BYPASS (Bypass keys for your domain)
     const host = req.headers.host || "";
     const referer = req.headers.referer || "";
-    if (host.includes("real-drex-dsr-api.vercel.app") && referer.includes("demon-slayer.rf.gd")) {
+    if (host.includes("real-drex-dsr-api.pxxl.click") && referer.includes("demon-slayer.rf.gd") || referer.includes("kimetsu-no-tensei.com")) {
       return next();
     }
 
@@ -144,7 +144,7 @@ function apiKeyMiddleware(req, res, next) {
       return res.status(403).json({
         success: false,
         status: 403,
-        message: "FORBIDDEN - Powered By Beyonx XSD"
+        message: "FORBIDDEN - Powered By Puzzle XSD"
       });
     }
 
@@ -155,7 +155,7 @@ function apiKeyMiddleware(req, res, next) {
       return res.status(403).json({
         success: false,
         status: 403,
-        message: "FORBIDDEN - Powered By Beyonx XSD"
+        message: "FORBIDDEN - Powered By Puzzle XSD"
       });
     }
 
@@ -164,7 +164,7 @@ function apiKeyMiddleware(req, res, next) {
     return res.status(403).json({
       success: false,
       status: 403,
-      message: "FORBIDDEN - Powered By Beyonx XSD"
+      message: "FORBIDDEN - Powered By Puzzle XSD"
     });
   }
 }
@@ -233,7 +233,7 @@ app.use(rateLimit)
 app.get("/", (req, res) => {
   res.json({
     success: true,
-    name: "Powered By Beyonx XSD",
+    name: "Powered By Puzzle XSD",
     status: "ONLINE",
     secured: true,
     cache: false,
