@@ -217,7 +217,7 @@ function apiKeyMiddleware(req, res, next) {
     // 1. STRICT WEBSITE BYPASS (Bypass keys for your domain)
     const host = req.headers.host || "";
     const referer = req.headers.referer || "";
-    if (referer.includes("demon-slayer.rf.gd") || referer.includes("kimetsu-no-tensei.com")) {
+    if (referer.includes("demon-slayer.rf.gd") || referer.includes("kimetsu-no-tensei.com") || referer.includes("kimetsu-no-tensei.web.id")) {
       return next();
     }
 
