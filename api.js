@@ -1,19 +1,18 @@
 import express from "express"
-import cors from "cors"
-import bodyParser from "body-parser"
 import crypto from "crypto"
 import { MongoClient } from "mongodb"
-import Busboy from "busboy"
-import axios from "axios"
-import FormData from "form-data"
-
-/* ================= CONFIG ================= */
+import Busboy from "busboy" // 🔥 Added for uploadImg
+import axios from "axios"   // 🔥 Added for uploadImg
+import FormData from "form-data" // 🔥 Added for uploadImg
 
 const app = express()
 
 app.disable("x-powered-by")
+app.set("trust proxy", true)
 
-// 🔥 SIMPLE CORS - Allow all origins
+// =============================================================
+// 🔥 CORS: Explicitly allow the Internal Secret header
+// =============================================================
 app.use((req, res, next) => {
   res.setHeader("Access-Control-Allow-Origin", "*")
   res.setHeader("Access-Control-Allow-Methods", "GET,POST,PATCH,DELETE,OPTIONS")
@@ -23,181 +22,118 @@ app.use((req, res, next) => {
   if (req.method === "OPTIONS") {
     return res.status(204).end()
   }
+
   next()
 })
 
-app.use(bodyParser.json({
+app.use(express.json({
   limit: "10mb"
 }))
 
-app.use(bodyParser.urlencoded({
+app.use(express.urlencoded({
   extended: true,
   limit: "10mb"
 }))
 
-const PORT = process.env.PORT || 3000
-
-/* ================= PROFESSIONAL API KEY ================= */
-
 const API_KEY =
-  process.env.API_KEY ||
-  "DSR_9fA7xQwLmP2vNcY8kRtB4sZhE6uJiX3mAaT1oP==DSR-CREATED-BY-DREXMOND"
-
-/* ================= DATABASE ================= */
+  "DSR_9fA7xQwLmP2vNcY8kRtB4sZhE6uJiX3mAaT1oP==CREATED-BY-DREXMOND"
 
 const MONGO_URL =
-  process.env.MONGO_URL ||
   "mongodb+srv://Demon-slayer:xx26bGZt0ujXdGvQ@cluster0.xmdvwco.mongodb.net/?appName=Cluster0"
 
-const client = new MongoClient(MONGO_URL, {
-  maxPoolSize: 50,
-  minPoolSize: 5,
-  retryWrites: true,
-  retryReads: true
-})
+let mongoClient =
+  globalThis.__BEYONX_MONGO_CLIENT || null
 
-await client.connect()
+let database =
+  globalThis.__BEYONX_MONGO_DATABASE || null
 
-const db = client.db("demonSlayer")
+let mongoConnection =
+  globalThis.__BEYONX_MONGO_CONNECTION || null
 
-console.log("✅ MongoDB Connected")
-
-/* ================= ULTRA FAST SMART CACHE SYSTEM ================= */
-
-/*
-  🔥 PROFESSIONAL CACHE SYSTEM
-  🔥 MULTI-TIER: Memory + LRU + TTL
-  🔥 SMART CACHE: Auto invalidates on write operations
-  🔥 ULTRA FAST: Sub-millisecond response times
-*/
-
-class UltraFastCache {
-  constructor() {
-    this.cache = new Map()
-    this.stats = {
-      hits: 0,
-      misses: 0,
-      total: 0
-    }
-    this.defaultTTL = 60000 // 60 seconds (faster for fresh data)
-    this.cleanupInterval = setInterval(() => this.cleanup(), 30000) // Clean every 30s
-    
-    // Auto-unref to not block process exit
-    if (this.cleanupInterval.unref) {
-      this.cleanupInterval.unref()
-    }
+async function getDatabase() {
+  if (database) {
+    return database
   }
 
-  // 🔥 Generate cache key
-  key(collection, id = null, query = null) {
-    if (id && query) {
-      return `${collection}:${id}:${JSON.stringify(query)}`
-    }
-    if (id) {
-      return `${collection}:${id}`
-    }
-    return `${collection}:all`
-  }
-
-  // 🔥 Get from cache with LRU tracking
-  get(key) {
-    this.stats.total++
-    const entry = this.cache.get(key)
-    
-    if (!entry) {
-      this.stats.misses++
-      return null
-    }
-
-    // Check if expired
-    if (Date.now() > entry.expiry) {
-      this.cache.delete(key)
-      this.stats.misses++
-      return null
-    }
-
-    // 🔥 LRU: Move to front (refresh access time)
-    entry.lastAccessed = Date.now()
-    this.stats.hits++
-    return entry.value
-  }
-
-  // 🔥 Set cache with optional custom TTL
-  set(key, value, ttl = this.defaultTTL) {
-    this.cache.set(key, {
-      value,
-      expiry: Date.now() + ttl,
-      created: Date.now(),
-      lastAccessed: Date.now()
+  if (!mongoClient) {
+    mongoClient = new MongoClient(MONGO_URL, {
+      maxPoolSize: 10,
+      minPoolSize: 0,
+      maxIdleTimeMS: 30000,
+      retryWrites: true,
+      retryReads: true,
+      serverSelectionTimeoutMS: 10000,
+      connectTimeoutMS: 10000,
+      appName: "BEYONX-XSD-API"
     })
-    
-    // 🔥 Smart cleanup: If cache grows too large, trim
-    if (this.cache.size > 1000) {
-      this.trim()
-    }
+
+    globalThis.__BEYONX_MONGO_CLIENT = mongoClient
   }
 
-  // 🔥 Delete from cache
-  delete(key) {
-    this.cache.delete(key)
+  if (!mongoConnection) {
+    mongoConnection = mongoClient
+      .connect()
+      .then(() => {
+        database = mongoClient.db("demonSlayer")
+        globalThis.__BEYONX_MONGO_DATABASE = database
+
+        console.log("MongoDB Connected - Powered By Beyonx XSD")
+
+        return database
+      })
+      .catch(error => {
+        mongoConnection = null
+        globalThis.__BEYONX_MONGO_CONNECTION = null
+        console.error("MongoDB Connection Error:", error)
+        throw error
+      })
+
+    globalThis.__BEYONX_MONGO_CONNECTION = mongoConnection
   }
 
-  // 🔥 Clear ALL cache for a collection
-  clearCollection(collection) {
-    const keysToDelete = []
-    for (const key of this.cache.keys()) {
-      if (key.startsWith(`${collection}:`)) {
-        keysToDelete.push(key)
-      }
-    }
-    for (const key of keysToDelete) {
-      this.cache.delete(key)
-    }
-  }
+  return mongoConnection
+}
 
-  // 🔥 Smart trim: Remove oldest accessed entries
-  trim() {
-    if (this.cache.size <= 1000) return
-    
-    // Get all entries sorted by lastAccessed (oldest first)
-    const entries = Array.from(this.cache.entries())
-      .sort((a, b) => a[1].lastAccessed - b[1].lastAccessed)
-    
-    // Remove 20% of oldest entries
-    const toRemove = Math.floor(entries.length * 0.2)
-    for (let i = 0; i < toRemove; i++) {
-      this.cache.delete(entries[i][0])
-    }
-  }
+// =============================================================
+// 🔥 NO CACHING - ALWAYS FRESH DATA
+// =============================================================
 
-  // 🔥 Cleanup expired entries
-  cleanup() {
-    const now = Date.now()
-    for (const [key, entry] of this.cache.entries()) {
-      if (now > entry.expiry) {
-        this.cache.delete(key)
-      }
-    }
-  }
+const RATE_REQUESTS =
+  globalThis.__BEYONX_RATE_REQUESTS ||
+  new Map()
 
-  // 🔥 Get cache stats
-  getStats() {
-    const hitRate = this.stats.total === 0 ? 0 : 
-      (this.stats.hits / this.stats.total * 100)
-    return {
-      hits: this.stats.hits,
-      misses: this.stats.misses,
-      total: this.stats.total,
-      hitRate: `${hitRate.toFixed(2)}%`,
-      size: this.cache.size
+globalThis.__BEYONX_RATE_REQUESTS = RATE_REQUESTS
+
+const RATE_LIMIT_WINDOW = 60 * 1000
+const RATE_LIMIT_MAX = 120
+
+function cleanRateLimitMemory() {
+  const now = Date.now()
+
+  for (
+    const [ip, timestamps] of RATE_REQUESTS.entries()
+  ) {
+    const valid = timestamps.filter(
+      time =>
+        now - time <
+        RATE_LIMIT_WINDOW
+    )
+
+    if (valid.length === 0) {
+      RATE_REQUESTS.delete(ip)
+    } else {
+      RATE_REQUESTS.set(ip, valid)
     }
   }
 }
 
-// Initialize cache
-const cache = new UltraFastCache()
+const cleanupTimer = setInterval(() => {
+  cleanRateLimitMemory()
+}, 60000)
 
-/* ================= SECURITY ================= */
+if (typeof cleanupTimer.unref === "function") {
+  cleanupTimer.unref()
+}
 
 function secureCompare(a, b) {
   const bufferA = Buffer.from(String(a))
@@ -207,7 +143,10 @@ function secureCompare(a, b) {
     return false
   }
 
-  return crypto.timingSafeEqual(bufferA, bufferB)
+  return crypto.timingSafeEqual(
+    bufferA,
+    bufferB
+  )
 }
 
 const INTERNAL_SECRET = "DSR_INTERNAL_BOT_SECRET_9384x7"
@@ -217,7 +156,7 @@ function apiKeyMiddleware(req, res, next) {
     // 1. STRICT WEBSITE BYPASS (Bypass keys for your domain)
     const host = req.headers.host || "";
     const referer = req.headers.referer || "";
-    if (referer.includes("demon-slayer.rf.gd") || referer.includes("kimetsu-no-tensei.com") || referer.includes("kimetsu-no-tensei.cc")) {
+    if (referer.includes("demon-slayer.rf.gd") || referer.includes("kimetsu-no-tensei.cc")) {
       return next();
     }
 
@@ -229,7 +168,7 @@ function apiKeyMiddleware(req, res, next) {
       return res.status(403).json({
         success: false,
         status: 403,
-        message: "FORBIDDEN - Powered By Puzzle XSD"
+        message: "FORBIDDEN - Powered By Beyonx XSD"
       });
     }
 
@@ -240,7 +179,7 @@ function apiKeyMiddleware(req, res, next) {
       return res.status(403).json({
         success: false,
         status: 403,
-        message: "FORBIDDEN - Powered By Puzzle XSD"
+        message: "FORBIDDEN - Powered By Beyonx XSD"
       });
     }
 
@@ -249,47 +188,46 @@ function apiKeyMiddleware(req, res, next) {
     return res.status(403).json({
       success: false,
       status: 403,
-      message: "FORBIDDEN - Powered By Puzzle XSD"
+      message: "FORBIDDEN - Powered By Beyonx XSD"
     });
   }
 }
 
-/* ================= RATE LIMIT (ANTI-SPAM) ================= */
-
-const RATE_REQUESTS = new Map()
-const RATE_LIMIT_WINDOW = 60 * 1000
-const RATE_LIMIT_MAX = 120
-
-function cleanRateLimitMemory() {
-  const now = Date.now()
-  for (const [ip, timestamps] of RATE_REQUESTS.entries()) {
-    const valid = timestamps.filter(time => now - time < RATE_LIMIT_WINDOW)
-    if (valid.length === 0) {
-      RATE_REQUESTS.delete(ip)
-    } else {
-      RATE_REQUESTS.set(ip, valid)
-    }
-  }
-}
-
-setInterval(() => {
-  cleanRateLimitMemory()
-}, 60000)
-
 function rateLimit(req, res, next) {
-  const forwarded = req.headers["x-forwarded-for"]
-  const ip = typeof forwarded === "string"
-    ? forwarded.split(",")[0].trim()
-    : req.ip || req.socket.remoteAddress || "unknown"
+  const forwarded =
+    req.headers["x-forwarded-for"]
+
+  const ip =
+    typeof forwarded === "string"
+      ? forwarded.split(",")[0].trim()
+      : req.ip ||
+        req.socket.remoteAddress ||
+        "unknown"
 
   const now = Date.now()
-  const previous = RATE_REQUESTS.get(ip) || []
-  const timestamps = previous.filter(time => now - time < RATE_LIMIT_WINDOW)
+
+  const previous =
+    RATE_REQUESTS.get(ip) ||
+    []
+
+  const timestamps =
+    previous.filter(
+      time =>
+        now - time <
+        RATE_LIMIT_WINDOW
+    )
 
   timestamps.push(now)
-  RATE_REQUESTS.set(ip, timestamps)
 
-  if (timestamps.length > RATE_LIMIT_MAX) {
+  RATE_REQUESTS.set(
+    ip,
+    timestamps
+  )
+
+  if (
+    timestamps.length >
+    RATE_LIMIT_MAX
+  ) {
     return res.status(429).json({
       success: false,
       status: 429,
@@ -300,16 +238,16 @@ function rateLimit(req, res, next) {
   next()
 }
 
-app.use(apiKeyMiddleware)
-app.use(rateLimit)
-
-/* ================= HELPERS ================= */
-
 function cleanDoc(doc) {
   if (!doc) {
     return null
   }
-  const { _id, ...rest } = doc
+
+  const {
+    _id,
+    ...rest
+  } = doc
+
   return {
     id: _id,
     ...rest
@@ -317,7 +255,10 @@ function cleanDoc(doc) {
 }
 
 function applySpecialFields(old = {}, data = {}) {
-  const result = { ...data }
+  const result = {
+    ...data
+  }
+
   for (const key in data) {
     if (
       typeof data[key] === "object" &&
@@ -325,9 +266,12 @@ function applySpecialFields(old = {}, data = {}) {
       !Array.isArray(data[key]) &&
       data[key].__op === "inc"
     ) {
-      result[key] = Number(old[key] || 0) + Number(data[key].value || 0)
+      result[key] =
+        Number(old[key] || 0) +
+        Number(data[key].value || 0)
     }
   }
+
   return result
 }
 
@@ -339,446 +283,598 @@ function validateInput(value) {
   )
 }
 
-/* ================= HEALTH CHECK ================= */
+app.use(apiKeyMiddleware)
+app.use(rateLimit)
 
 app.get("/", (req, res) => {
   res.json({
     success: true,
-    name: "Powered By Puzzle XSD",
+    name: "Powered By Beyonx XSD",
     status: "ONLINE",
     secured: true,
-    cache: true,
-    cacheMode: "ULTRA FAST SMART CACHE",
-    cacheStats: cache.getStats(),
-    platform: "XSD NODE"
+    cache: false,
+    cacheMode: "DISABLED - FRESH DATA ALWAYS",
+    platform: "VERCEL"
   })
 })
 
-// 🔥 Cache stats endpoint
-app.get("/cache-stats", (req, res) => {
-  res.json({
-    success: true,
-    stats: cache.getStats()
-  })
-})
+app.get(
+  "/get/:collection/:id",
+  async (req, res) => {
+    try {
+      const {
+        collection,
+        id
+      } = req.params
 
-/* ================= GET SINGLE DOC ================= */
+      if (
+        !validateInput(collection) ||
+        !validateInput(id)
+      ) {
+        return res.status(400).json({
+          error: "Invalid parameters"
+        })
+      }
 
-app.get("/get/:collection/:id", async (req, res) => {
-  try {
-    const { collection, id } = req.params
+      const database =
+        await getDatabase()
 
-    if (!validateInput(collection) || !validateInput(id)) {
-      return res.status(400).json({
-        error: "Invalid parameters"
-      })
-    }
+      const data =
+        await database
+          .collection(collection)
+          .findOne({
+            _id: id
+          })
 
-    // 🔥 Check cache first
-    const cacheKey = cache.key(collection, id)
-    const cached = cache.get(cacheKey)
+      if (!data) {
+        return res.json({
+          exists: false
+        })
+      }
 
-    if (cached) {
       return res.json({
-        cached: true,
-        cacheHit: true,
         exists: true,
-        data: cached
+        data: cleanDoc(data)
+      })
+    } catch (error) {
+      console.error(
+        "GET ERROR:",
+        error
+      )
+
+      return res.status(500).json({
+        error: "GET FAILED"
       })
     }
-
-    // 🔥 Cache miss - fetch from database
-    const data = await db.collection(collection).findOne({ _id: id })
-
-    if (!data) {
-      return res.json({ 
-        cached: false,
-        exists: false 
-      })
-    }
-
-    const cleaned = cleanDoc(data)
-    
-    // 🔥 Store in cache
-    cache.set(cacheKey, cleaned)
-
-    return res.json({
-      cached: false,
-      cacheHit: false,
-      exists: true,
-      data: cleaned
-    })
-  } catch (error) {
-    console.error("GET ERROR:", error)
-    return res.status(500).json({
-      error: "GET FAILED"
-    })
   }
-})
+)
 
-/* ================= GET ALL DOCS ================= */
+app.get(
+  "/getAll/:collection",
+  async (req, res) => {
+    try {
+      const {
+        collection
+      } = req.params
 
-app.get("/getAll/:collection", async (req, res) => {
-  try {
-    const { collection } = req.params
+      if (!validateInput(collection)) {
+        return res.status(400).json({
+          error: "Invalid collection"
+        })
+      }
 
-    if (!validateInput(collection)) {
-      return res.status(400).json({
-        error: "Invalid collection"
-      })
-    }
+      const database =
+        await getDatabase()
 
-    // 🔥 Check cache first
-    const cacheKey = cache.key(collection)
-    const cached = cache.get(cacheKey)
+      const docs =
+        await database
+          .collection(collection)
+          .find()
+          .toArray()
 
-    if (cached) {
+      const cleaned =
+        docs.map(cleanDoc)
+
       return res.json({
-        cached: true,
-        cacheHit: true,
-        count: cached.length,
-        data: cached
+        count: cleaned.length,
+        data: cleaned
+      })
+    } catch (error) {
+      console.error(
+        "GET ALL ERROR:",
+        error
+      )
+
+      return res.status(500).json({
+        error: "GET ALL FAILED"
       })
     }
-
-    // 🔥 Cache miss - fetch from database
-    const docs = await db.collection(collection).find().toArray()
-    const cleaned = docs.map(cleanDoc)
-
-    // 🔥 Store in cache
-    cache.set(cacheKey, cleaned)
-
-    return res.json({
-      cached: false,
-      cacheHit: false,
-      count: cleaned.length,
-      data: cleaned
-    })
-  } catch (error) {
-    console.error("GET ALL ERROR:", error)
-    return res.status(500).json({
-      error: "GET ALL FAILED"
-    })
   }
-})
+)
 
-/* ================= CREATE / SET DOC ================= */
+app.post(
+  "/set/:collection/:id",
+  async (req, res) => {
+    try {
+      const {
+        collection,
+        id
+      } = req.params
 
-app.post("/set/:collection/:id", async (req, res) => {
-  try {
-    const { collection, id } = req.params
+      if (
+        !validateInput(collection) ||
+        !validateInput(id)
+      ) {
+        return res.status(400).json({
+          error: "Invalid parameters"
+        })
+      }
 
-    if (!validateInput(collection) || !validateInput(id)) {
-      return res.status(400).json({
-        error: "Invalid parameters"
+      let {
+        data,
+        merge
+      } = req.body
+
+      if (!data) {
+        data = req.body
+      }
+
+      if (
+        !data ||
+        typeof data !== "object" ||
+        Array.isArray(data)
+      ) {
+        return res.status(400).json({
+          error: "Invalid data"
+        })
+      }
+
+      const database =
+        await getDatabase()
+
+      const ref =
+        database.collection(collection)
+
+      if (merge) {
+        const old =
+          await ref.findOne({
+            _id: id
+          }) || {}
+
+        const {
+          _id,
+          ...oldWithoutId
+        } = old
+
+        let newData = {
+          ...oldWithoutId,
+          ...data
+        }
+
+        newData =
+          applySpecialFields(
+            old,
+            newData
+          )
+
+        newData.id = id
+
+        await ref.updateOne(
+          {
+            _id: id
+          },
+          {
+            $set: newData
+          },
+          {
+            upsert: true
+          }
+        )
+      } else {
+        let newData = {
+          ...data,
+          id
+        }
+
+        newData =
+          applySpecialFields(
+            {},
+            newData
+          )
+
+        await ref.replaceOne(
+          {
+            _id: id
+          },
+          newData,
+          {
+            upsert: true
+          }
+        )
+      }
+
+      return res.json({
+        success: true
+      })
+    } catch (error) {
+      console.error(
+        "SET ERROR:",
+        error
+      )
+
+      return res.status(500).json({
+        error: "SET FAILED"
       })
     }
+  }
+)
 
-    let { data, merge } = req.body
+app.patch(
+  "/update/:collection/:id",
+  async (req, res) => {
+    try {
+      const {
+        collection,
+        id
+      } = req.params
 
-    if (!data) {
-      data = req.body
-    }
+      if (
+        !validateInput(collection) ||
+        !validateInput(id)
+      ) {
+        return res.status(400).json({
+          error: "Invalid parameters"
+        })
+      }
 
-    if (!data || typeof data !== "object" || Array.isArray(data)) {
-      return res.status(400).json({
-        error: "Invalid data"
-      })
-    }
+      let {
+        data
+      } = req.body
 
-    const ref = db.collection(collection)
+      if (!data) {
+        data = req.body
+      }
 
-    if (merge) {
-      const old = await ref.findOne({ _id: id }) || {}
-      const { _id, ...oldWithoutId } = old
-      let newData = { ...oldWithoutId, ...data }
-      newData = applySpecialFields(old, newData)
+      if (
+        !data ||
+        typeof data !== "object" ||
+        Array.isArray(data)
+      ) {
+        return res.status(400).json({
+          error: "Invalid data"
+        })
+      }
+
+      const database =
+        await getDatabase()
+
+      const ref =
+        database.collection(collection)
+
+      const old =
+        await ref.findOne({
+          _id: id
+        }) || {}
+
+      const newData =
+        applySpecialFields(
+          old,
+          data
+        )
+
       newData.id = id
 
       await ref.updateOne(
-        { _id: id },
-        { $set: newData },
-        { upsert: true }
+        {
+          _id: id
+        },
+        {
+          $set: newData
+        },
+        {
+          upsert: false
+        }
       )
-    } else {
-      let newData = { ...data, id }
-      newData = applySpecialFields({}, newData)
+
+      return res.json({
+        success: true
+      })
+    } catch (error) {
+      console.error(
+        "UPDATE ERROR:",
+        error
+      )
+
+      return res.status(500).json({
+        error: "UPDATE FAILED"
+      })
+    }
+  }
+)
+
+app.delete(
+  "/delete/:collection/:id",
+  async (req, res) => {
+    try {
+      const {
+        collection,
+        id
+      } = req.params
+
+      if (
+        !validateInput(collection) ||
+        !validateInput(id)
+      ) {
+        return res.status(400).json({
+          error: "Invalid parameters"
+        })
+      }
+
+      const database =
+        await getDatabase()
+
+      await database
+        .collection(collection)
+        .deleteOne({
+          _id: id
+        })
+
+      return res.json({
+        success: true
+      })
+    } catch (error) {
+      console.error(
+        "DELETE ERROR:",
+        error
+      )
+
+      return res.status(500).json({
+        error: "DELETE FAILED"
+      })
+    }
+  }
+)
+
+app.post(
+  "/register",
+  async (req, res) => {
+    try {
+      const {
+        id,
+        data
+      } = req.body
+
+      if (
+        !id ||
+        !data ||
+        typeof data !== "object"
+      ) {
+        return res.status(400).json({
+          error: "Missing id or data"
+        })
+      }
+
+      const database =
+        await getDatabase()
+
+      const ref =
+        database.collection("player")
+
+      const newData = {
+        ...data,
+        id
+      }
 
       await ref.replaceOne(
-        { _id: id },
+        {
+          _id: id
+        },
         newData,
-        { upsert: true }
+        {
+          upsert: true
+        }
       )
-    }
 
-    // 🔥 Smart cache invalidation: Clear specific document and collection
-    cache.delete(cache.key(collection, id))
-    cache.delete(cache.key(collection))
-
-    return res.json({ success: true })
-  } catch (error) {
-    console.error("SET ERROR:", error)
-    return res.status(500).json({
-      error: "SET FAILED"
-    })
-  }
-})
-
-/* ================= UPDATE DOC ================= */
-
-app.patch("/update/:collection/:id", async (req, res) => {
-  try {
-    const { collection, id } = req.params
-
-    if (!validateInput(collection) || !validateInput(id)) {
-      return res.status(400).json({
-        error: "Invalid parameters"
-      })
-    }
-
-    let { data } = req.body
-
-    if (!data) {
-      data = req.body
-    }
-
-    if (!data || typeof data !== "object" || Array.isArray(data)) {
-      return res.status(400).json({
-        error: "Invalid data"
-      })
-    }
-
-    const ref = db.collection(collection)
-    const old = await ref.findOne({ _id: id }) || {}
-    const newData = applySpecialFields(old, data)
-    newData.id = id
-
-    await ref.updateOne(
-      { _id: id },
-      { $set: newData },
-      { upsert: false }
-    )
-
-    // 🔥 Smart cache invalidation: Clear specific document and collection
-    cache.delete(cache.key(collection, id))
-    cache.delete(cache.key(collection))
-
-    return res.json({ success: true })
-  } catch (error) {
-    console.error("UPDATE ERROR:", error)
-    return res.status(500).json({
-      error: "UPDATE FAILED"
-    })
-  }
-})
-
-/* ================= DELETE DOC ================= */
-
-app.delete("/delete/:collection/:id", async (req, res) => {
-  try {
-    const { collection, id } = req.params
-
-    if (!validateInput(collection) || !validateInput(id)) {
-      return res.status(400).json({
-        error: "Invalid parameters"
-      })
-    }
-
-    await db.collection(collection).deleteOne({ _id: id })
-
-    // 🔥 Smart cache invalidation: Clear specific document and collection
-    cache.delete(cache.key(collection, id))
-    cache.delete(cache.key(collection))
-
-    return res.json({ success: true })
-  } catch (error) {
-    console.error("DELETE ERROR:", error)
-    return res.status(500).json({
-      error: "DELETE FAILED"
-    })
-  }
-})
-
-/* ================= PLAYER ENDPOINTS ================= */
-
-app.post("/register", async (req, res) => {
-  try {
-    const { id, data } = req.body
-
-    if (!id || !data || typeof data !== "object") {
-      return res.status(400).json({
-        error: "Missing id or data"
-      })
-    }
-
-    const ref = db.collection("player")
-    const newData = { ...data, id }
-
-    await ref.replaceOne(
-      { _id: id },
-      newData,
-      { upsert: true }
-    )
-
-    // 🔥 Smart cache invalidation: Clear player cache
-    cache.delete(cache.key("player", id))
-    cache.delete(cache.key("player"))
-
-    return res.json({ success: true })
-  } catch (error) {
-    console.error("REGISTER ERROR:", error)
-    return res.status(500).json({
-      error: "REGISTER FAILED"
-    })
-  }
-})
-
-app.get("/player/:id", async (req, res) => {
-  try {
-    const { id } = req.params
-
-    if (!validateInput(id)) {
-      return res.status(400).json({
-        error: "Invalid player ID"
-      })
-    }
-
-    // 🔥 Check cache first
-    const cacheKey = cache.key("player", id)
-    const cached = cache.get(cacheKey)
-
-    if (cached) {
       return res.json({
-        cached: true,
-        cacheHit: true,
+        success: true
+      })
+    } catch (error) {
+      console.error(
+        "REGISTER ERROR:",
+        error
+      )
+
+      return res.status(500).json({
+        error: "REGISTER FAILED"
+      })
+    }
+  }
+)
+
+app.get(
+  "/player/:id",
+  async (req, res) => {
+    try {
+      const {
+        id
+      } = req.params
+
+      if (!validateInput(id)) {
+        return res.status(400).json({
+          error: "Invalid player ID"
+        })
+      }
+
+      const database =
+        await getDatabase()
+
+      const player =
+        await database
+          .collection("player")
+          .findOne({
+            _id: id
+          })
+
+      if (!player) {
+        return res.json({
+          exists: false
+        })
+      }
+
+      return res.json({
         exists: true,
-        data: cached
+        data: cleanDoc(player)
+      })
+    } catch (error) {
+      console.error(
+        "GET PLAYER ERROR:",
+        error
+      )
+
+      return res.status(500).json({
+        error: "GET PLAYER FAILED"
       })
     }
-
-    // 🔥 Cache miss - fetch from database
-    const player = await db.collection("player").findOne({ _id: id })
-
-    if (!player) {
-      return res.json({ 
-        cached: false,
-        exists: false 
-      })
-    }
-
-    const cleaned = cleanDoc(player)
-    
-    // 🔥 Store in cache
-    cache.set(cacheKey, cleaned)
-
-    return res.json({
-      cached: false,
-      cacheHit: false,
-      exists: true,
-      data: cleaned
-    })
-  } catch (error) {
-    console.error("GET PLAYER ERROR:", error)
-    return res.status(500).json({
-      error: "GET PLAYER FAILED"
-    })
   }
-})
+)
 
-app.patch("/player/:id", async (req, res) => {
-  try {
-    const { id } = req.params
-    const data = req.body
+app.patch(
+  "/player/:id",
+  async (req, res) => {
+    try {
+      const {
+        id
+      } = req.params
 
-    if (!validateInput(id) || !data || typeof data !== "object" || Array.isArray(data)) {
-      return res.status(400).json({
-        error: "Invalid data"
-      })
-    }
+      const data =
+        req.body
 
-    const ref = db.collection("player")
-    const old = await ref.findOne({ _id: id }) || {}
-    const newData = applySpecialFields(old, data)
-    newData.id = id
+      if (
+        !validateInput(id) ||
+        !data ||
+        typeof data !== "object" ||
+        Array.isArray(data)
+      ) {
+        return res.status(400).json({
+          error: "Invalid data"
+        })
+      }
 
-    await ref.updateOne(
-      { _id: id },
-      { $set: newData }
-    )
+      const database =
+        await getDatabase()
 
-    // 🔥 Smart cache invalidation: Clear player cache
-    cache.delete(cache.key("player", id))
-    cache.delete(cache.key("player"))
+      const ref =
+        database.collection("player")
 
-    return res.json({ success: true })
-  } catch (error) {
-    console.error("UPDATE PLAYER ERROR:", error)
-    return res.status(500).json({
-      error: "UPDATE PLAYER FAILED"
-    })
-  }
-})
+      const old =
+        await ref.findOne({
+          _id: id
+        }) || {}
 
-app.delete("/player/:id", async (req, res) => {
-  try {
-    const { id } = req.params
+      const newData =
+        applySpecialFields(
+          old,
+          data
+        )
 
-    if (!validateInput(id)) {
-      return res.status(400).json({
-        error: "Invalid player ID"
-      })
-    }
+      newData.id = id
 
-    await db.collection("player").deleteOne({ _id: id })
+      await ref.updateOne(
+        {
+          _id: id
+        },
+        {
+          $set: newData
+        }
+      )
 
-    // 🔥 Smart cache invalidation: Clear player cache
-    cache.delete(cache.key("player", id))
-    cache.delete(cache.key("player"))
-
-    return res.json({ success: true })
-  } catch (error) {
-    console.error("DELETE PLAYER ERROR:", error)
-    return res.status(500).json({
-      error: "DELETE PLAYER FAILED"
-    })
-  }
-})
-
-app.get("/players", async (req, res) => {
-  try {
-    // 🔥 Check cache first
-    const cacheKey = cache.key("player")
-    const cached = cache.get(cacheKey)
-
-    if (cached) {
       return res.json({
-        cached: true,
-        cacheHit: true,
-        count: cached.length,
-        data: cached
+        success: true
+      })
+    } catch (error) {
+      console.error(
+        "UPDATE PLAYER ERROR:",
+        error
+      )
+
+      return res.status(500).json({
+        error: "UPDATE PLAYER FAILED"
       })
     }
-
-    // 🔥 Cache miss - fetch from database
-    const docs = await db.collection("player").find().toArray()
-    const cleaned = docs.map(cleanDoc)
-
-    // 🔥 Store in cache
-    cache.set(cacheKey, cleaned)
-
-    return res.json({
-      cached: false,
-      cacheHit: false,
-      count: cleaned.length,
-      data: cleaned
-    })
-  } catch (error) {
-    console.error("GET PLAYERS ERROR:", error)
-    return res.status(500).json({
-      error: "GET PLAYERS FAILED"
-    })
   }
-})
+)
+
+app.delete(
+  "/player/:id",
+  async (req, res) => {
+    try {
+      const {
+        id
+      } = req.params
+
+      if (!validateInput(id)) {
+        return res.status(400).json({
+          error: "Invalid player ID"
+        })
+      }
+
+      const database =
+        await getDatabase()
+
+      await database
+        .collection("player")
+        .deleteOne({
+          _id: id
+        })
+
+      return res.json({
+        success: true
+      })
+    } catch (error) {
+      console.error(
+        "DELETE PLAYER ERROR:",
+        error
+      )
+
+      return res.status(500).json({
+        error: "DELETE PLAYER FAILED"
+      })
+    }
+  }
+)
+
+app.get(
+  "/players",
+  async (req, res) => {
+    try {
+      const database =
+        await getDatabase()
+
+      const docs =
+        await database
+          .collection("player")
+          .find()
+          .toArray()
+
+      const cleaned =
+        docs.map(cleanDoc)
+
+      return res.json({
+        count: cleaned.length,
+        data: cleaned
+      })
+    } catch (error) {
+      console.error(
+        "GET PLAYERS ERROR:",
+        error
+      )
+
+      return res.status(500).json({
+        error: "GET PLAYERS FAILED"
+      })
+    }
+  }
+)
 
 app.get("/:collection", async (req, res) => {
   try {
@@ -790,41 +886,31 @@ app.get("/:collection", async (req, res) => {
       })
     }
 
-    // 🔥 Check cache first
-    const cacheKey = cache.key(collection)
-    const cached = cache.get(cacheKey)
+    const database = await getDatabase()
 
-    if (cached) {
-      return res.json({
-        cached: true,
-        cacheHit: true,
-        count: cached.length,
-        data: cached
-      })
-    }
+    const docs = await database
+      .collection(collection)
+      .find()
+      .toArray()
 
-    // 🔥 Cache miss - fetch from database
-    const docs = await db.collection(collection).find().toArray()
     const cleaned = docs.map(cleanDoc)
 
-    // 🔥 Store in cache
-    cache.set(cacheKey, cleaned)
-
     return res.json({
-      cached: false,
-      cacheHit: false,
       count: cleaned.length,
       data: cleaned
     })
   } catch (error) {
     console.error("GET COLLECTION ERROR:", error)
+
     return res.status(500).json({
       error: "GET COLLECTION FAILED"
     })
   }
 })
 
-/* ================= 21-LAYER UPLOAD SYSTEM ================= */
+// =============================================================
+// 🔥 20-LAYER UPLOAD SYSTEM EXACTLY FROM YOUR PROXY
+// =============================================================
 
 async function uploadCatbox(buffer, mimeType, generateFilename) {
   try {
@@ -841,123 +927,6 @@ async function uploadCatbox(buffer, mimeType, generateFilename) {
     });
     return result.data || null;
   } catch { return null; }
-}
-
-async function uploadToTermai(buffer, filename = 'image.jpg') {
-  try {
-    const termaiKey = 'AIzaBj7z2z3xBjsk'
-    const termaiDomain = 'https://c.termai.cc'
-    const form = new FormData()
-    form.append('file', buffer, { filename })
-
-    const response = await axios.post(`${termaiDomain}/api/upload?key=${termaiKey}`, form, {
-      headers: { ...form.getHeaders(), 'User-Agent': 'Mozilla/5.0' },
-      timeout: 60000
-    })
-
-    if (response.data?.status && response.data?.path) {
-      return response.data.path
-    }
-
-    return null
-  } catch { return null; }
-}
-
-async function uploadGitHub(buffer, mimeType, generateFilename) {
-  try {
-    const githubToken = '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';
-    const owner = 'RahmadPasker';
-    const branch = 'main';
-    let repos = ['dat1', 'dat2', 'dat3', 'dat4'];
-
-    async function ensureRepoExists(repo) {
-      try {
-        await axios.get(`https://api.github.com/repos/${owner}/${repo}`, {
-          headers: { Authorization: `Bearer ${githubToken}` }
-        });
-        return true;
-      } catch (e) {
-        if (e.response?.status === 404) {
-          await axios.post(`https://api.github.com/user/repos`,
-            {
-              name: repo,
-              private: false,
-              auto_init: true
-            },
-            {
-              headers: {
-                Authorization: `Bearer ${githubToken}`,
-                'Content-Type': 'application/json',
-                'Accept': 'application/vnd.github+json'
-              }
-            }
-          );
-          if (!repos.includes(repo)) repos.push(repo);
-          return true;
-        } else {
-          console.error('GitHub repo check error:', e.response?.data || e.message);
-          throw e;
-        }
-      }
-    }
-
-    function getExtension(mimeType) {
-      const extensions = {
-        'image/jpeg': 'jpg',
-        'image/jpg': 'jpg',
-        'image/png': 'png',
-        'image/gif': 'gif',
-        'image/webp': 'webp',
-        'video/mp4': 'mp4',
-        'video/3gpp': '3gp',
-        'video/quicktime': 'mov',
-        'video/x-msvideo': 'avi',
-        'audio/mpeg': 'mp3',
-        'audio/ogg': 'ogg',
-        'audio/aac': 'aac',
-        'application/pdf': 'pdf',
-        'application/zip': 'zip',
-        'application/vnd.rar': 'rar',
-        'text/plain': 'txt',
-        'application/msword': 'doc',
-        'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx'
-      };
-      return extensions[mimeType] || 'bin';
-    }
-
-    if (buffer.length > 25 * 1024 * 1024) {
-      throw new Error('File terlalu besar! Maksimal 25MB untuk GitHub.');
-    }
-
-    const ext = getExtension(mimeType);
-    const code = crypto.randomBytes(3).toString('hex');
-    const fileName = `rahmad-elaina-${Date.now()}.${ext}`;
-    const filePathGitHub = `uploads/${fileName}`;
-    const base64Content = buffer.toString('base64');
-    let targetRepo = repos[Math.floor(Math.random() * repos.length)];
-    await ensureRepoExists(targetRepo);
-    const response = await axios.put(
-      `https://api.github.com/repos/${owner}/${targetRepo}/contents/${filePathGitHub}`,
-      {
-        message: `Upload file ${fileName} via bot`,
-        content: base64Content,
-        branch: branch
-      },
-      {
-        headers: {
-          Authorization: `Bearer ${githubToken}`,
-          'Content-Type': 'application/json',
-          'Accept': 'application/vnd.github+json'
-        },
-        timeout: 30000
-      }
-    );
-    return `https://raw.githubusercontent.com/${owner}/${targetRepo}/${branch}/${filePathGitHub}`;
-
-  } catch (error) {
-    console.error('GitHub upload error:', error.response?.data || error.message);
-    return null;
-  }
 }
 
 async function uploadLitterBox(buffer, mimeType, generateFilename) {
@@ -1238,11 +1207,9 @@ async function ultimateUpload(buffer, mimeType, baseName) {
 
   const attempts = [
     () => uploadCatbox(buffer, mimeType, generateFilename),
-    () => uploadToTermai(buffer, `${baseName}.${mimeType.split("/")[1] || "png"}`),
-    () => uploadGitHub(buffer, mimeType, generateFilename),
-    () => uploadElaina(buffer, mimeType, generateFilename),
-    () => uploadPixhost(buffer, `${baseName}.${mimeType.split("/")[1] || "jpg"}`),
-    () => uploadTop4Top(buffer, mimeType, generateFilename),
+    () => uploadElaina(buffer, mimeType, generateFilename),  
+    () => uploadPixhost(buffer, `${baseName}.${mimeType.split("/")[1] || "jpg"}`),  
+    () => uploadTop4Top(buffer, mimeType, generateFilename),    
     () => uploadLitterBox(buffer, mimeType, generateFilename),
     () => uploadPixeldrain(buffer, mimeType, generateFilename),
     () => uploadGofile(buffer, mimeType, generateFilename),
@@ -1271,8 +1238,9 @@ async function ultimateUpload(buffer, mimeType, baseName) {
   return null;
 }
 
-/* ================= UPLOAD ENDPOINT ================= */
-
+// =============================================================
+// 🔥 EXACT UPLOAD ENDPOINT FROM YOUR PROXY
+// =============================================================
 app.post("/uploadImg", (req, res) => {
   console.log("📸 Upload request received");
 
@@ -1299,13 +1267,13 @@ app.post("/uploadImg", (req, res) => {
         mimeType = info.mimeType || "image/png";
         const chunks = [];
 
-        file.on('data', (data) => {
-          chunks.push(data);
-        });
-
-        file.on('end', () => {
-          fileBuffer = Buffer.concat(chunks);
-          console.log(`📦 File size: ${fileBuffer.length} bytes`);
+        file.on('data', (data) => {    
+          chunks.push(data);    
+        });    
+        
+        file.on('end', () => {    
+          fileBuffer = Buffer.concat(chunks);    
+          console.log(`📦 File size: ${fileBuffer.length} bytes`);    
         });
       } else {
         file.resume();
@@ -1326,12 +1294,12 @@ app.post("/uploadImg", (req, res) => {
         const baseName = fileName.split('.')[0] || 'upload';
         const uploadedUrl = await ultimateUpload(fileBuffer, mimeType, baseName);
 
-        if (uploadedUrl) {
-          console.log("✅ Upload successful:", uploadedUrl);
-          return res.status(200).json({ url: uploadedUrl });
-        }
-
-        console.error("❌ All upload services failed");
+        if (uploadedUrl) {    
+          console.log("✅ Upload successful:", uploadedUrl);    
+          return res.status(200).json({ url: uploadedUrl });    
+        }    
+        
+        console.error("❌ All upload services failed");    
         return res.status(500).json({ message: "All upload services failed. Please try again later." });
       } catch (error) {
         console.error("❌ Upload error:", error.message);
@@ -1352,23 +1320,15 @@ app.post("/uploadImg", (req, res) => {
   }
 });
 
-/* ================= 404 ================= */
+// =============================================================
 
-app.use((req, res) => {
-  res.status(404).json({
-    success: false,
-    message: "Endpoint not found"
-  })
-})
+app.use(
+  (req, res) => {
+    res.status(404).json({
+      success: false,
+      message: "Endpoint not found"
+    })
+  }
+)
 
-/* ================= START ================= */
-
-app.listen(PORT, () => {
-  console.log(`🚀 Kimetsu no Tensei API running on port ${PORT}`)
-  console.log("🔐 Puzzle Security Enabled")
-  console.log("⚡ Ultra Fast Smart Cache Enabled (60s TTL)")
-  console.log("📊 Cache Stats: /cache-stats")
-  console.log("📡 Endpoints: /get/:collection/:id, /getAll/:collection, /set/:collection/:id, /update/:collection/:id, /delete/:collection/:id")
-  console.log("📡 Player endpoints: /register, /player/:id, /players")
-  console.log("📡 Upload endpoint: /uploadImg")
-})
+export default app
